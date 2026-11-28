@@ -1,0 +1,94 @@
+# Ports are published on this machine only: the API has no login of its own.
+# Compose reads `.env` for the ${...} values; variables set in your shell win over it.
+services:
+  api:
+    build:
+      context: .
+      target: api
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Saved reports. To use another Postgres, set COMPOSE_DATABASE_URL.
+      DATABASE_URL: ${COMPOSE_DATABASE_URL:-postgresql://delivery@db:5432/delivery}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      SYNC_WINDOW_DAYS: ${SYNC_WINDOW_DAYS:-30}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # To use a model server running outside Docker, set this to
+      # http://host.docker.internal:8080/v1
+      LOCAL_LLM_BASE_URL: ${COMPOSE_LOCAL_LLM_BASE_URL:-http://llm:8080/v1}
+      LOCAL_LLM_HF_REPO: ${LOCAL_LLM_HF_REPO:-bartowski/Qwen_Qwen3-4B-GGUF:Q4_K_M}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+    healthcheck:
+      test:
+        - CMD
+        - /opt/venv/bin/python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/openapi.json', timeout=3)"
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  db:
+    image: postgres:17.5-alpine
+    environment:
+      POSTGRES_USER: delivery
+      POSTGRES_DB: delivery
+      # No port is published, so only containers on this network can reach it. It therefore
+      # asks for no password, and none is written here. Never publish this port.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -U, delivery, -d, delivery]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ui:
+    build:
+      context: .
+      target: ui
+    ports:
+      - "127.0.0.1:8501:8501"
+    environment:
+      API_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Only with `--profile local-llm`. Not published: only the API talks to it.
+  llm:
+    profiles: [local-llm]
+    image: ghcr.io/ggml-org/llama.cpp:server-b12767
+    command:
+      - -hf
+      - ${LOCAL_LLM_HF_REPO:-bartowski/Qwen_Qwen3-4B-GGUF:Q4_K_M}
+      - --jinja
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - -c
+      - "8192"
+    environment:
+      # Both caches live on the volume, so the model is downloaded once. No Hugging Face token.
+      LLAMA_CACHE: /models/llama
+      HF_HOME: /models/huggingface
+    volumes:
+      - models:/models
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:8080/health]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      # The first start downloads the model.
+      start_period: 15m
+
+volumes:
+  pgdata:
+  models:

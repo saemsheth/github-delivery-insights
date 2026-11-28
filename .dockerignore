@@ -1,0 +1,8 @@
+# Allow only what the images need, so `.env`, databases and notes can never be copied in.
+*
+!pyproject.toml
+!uv.lock
+!app
+!ui
+!.streamlit/config.toml
+**/__pycache__

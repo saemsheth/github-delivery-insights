@@ -1,0 +1,10 @@
+[server]
+headless = true
+
+[runner]
+# With fast reruns, a click during a load starts a second GitHub read beside the first.
+fastReruns = false
+
+[browser]
+# No usage data leaves the machine.
+gatherUsageStats = false

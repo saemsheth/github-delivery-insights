@@ -1,0 +1,12 @@
+.env
+data/
+.venv/
+__pycache__/
+.mypy_cache/
+.ruff_cache/
+PROGRESS.md
+execution.md
+.streamlit/secrets.toml
+graph*
+CLAUDE.md
+.claude/
